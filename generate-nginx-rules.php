@@ -157,6 +157,13 @@ location ~* ({$path_regex}) {
 if (\$http_user_agent ~* "{$ua_regex}") {
 	return 444;
 }
+
+# ─────────────────────────────────────────────────
+# Favicon bot requests - return 204 No Content for requests to /favicon.ico or any root file containing apple-touch-icon if the file does not exist
+# ─────────────────────────────────────────────────
+location ~* ^/(favicon\.ico|apple-touch-icon.*\.png)$ {
+	try_files \$uri =204;
+}
 NGINX;
 
 	return $output;
