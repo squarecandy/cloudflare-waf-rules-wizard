@@ -315,6 +315,7 @@ $aggressive_crawlers_free = array(
 	'sqlmap',            // SQL injection attack tool
 	'tiktokspider',      // TikTokSpider, new TikTok crawler (new 2026)
 	'timpi',             // timpibot
+	'tlm-audit',         // TLM Audit Scanner, abusive on Plesk server (June 2026)
 	'trackback',
 	'trendiction',       // trendictionbot
 	'turnitin',
