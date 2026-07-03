@@ -384,8 +384,36 @@ $aggressive_crawlers_pro = implode(
 
 // TOR
 $tor = '(ip.src.country eq "T1")';
-// Block Drupal patterns + misc CMS probe paths
+// Block Drupal patterns + misc CMS probe paths on non-Drupal sites.
 $drupal = '(starts_with(http.request.uri.path, "/sites/default/files/")) or (starts_with(http.request.uri.path, "/sites/all/")) or (starts_with(http.request.uri.path, "/node")) or (http.request.full_uri contains "civicrm") or (ends_with(http.request.uri.path, "/javascript"))';
+
+// Sensitive Drupal paths to challenge on real Drupal sites.
+// .php files and directories are lowercase; .txt fingerprinting files use Drupal's actual uppercase
+// naming so lower() is not needed — keeping expressions compatible with the CF expression builder.
+$drupal_protected_path_strings = array(
+	'update.php',        // DB update script — no anonymous external access
+	'install.php',       // Installation script
+	'authorize.php',     // File transfer auth
+	'/includes/',        // Drupal 7 core includes directory
+	'/scripts/',         // Drupal 7 core scripts directory
+	'settings.php',      // sites/*/settings.php — DB credentials
+	'rebuild.php',       // Drupal 8+ cache rebuild script
+	'CHANGELOG.txt',     // Version fingerprinting
+	'MAINTAINERS.txt',   // Version fingerprinting / info disclosure
+	'UPGRADE.txt',       // Version fingerprinting
+	'INSTALL.txt',       // Version fingerprinting
+	'INSTALL.mysql.txt', // Version fingerprinting
+	'INSTALL.pgsql.txt', // Version fingerprinting
+);
+$drupal_protected_paths        = implode(
+	' or ',
+	array_map(
+		function ( $path ) {
+			return '(http.request.uri.path contains "' . $path . '")';
+		},
+		$drupal_protected_path_strings
+	)
+);
 // Block Sensitive WP Paths
 $wp_path_strings = array(
 	'xmlrpc',           // WordPress XML-RPC endpoint — brute force and DDoS amplification target
@@ -641,8 +669,8 @@ $squarecandy_rules_drupal = array(
 		),
 	),
 	'block_paths'             => array(
-		'description' => 'Block WP Paths, AI Crawlers, Fail2ban',
-		'notes'       => 'Blocks sensitive WordPress paths, AI training crawlers by Cloudflare bot category, the FUCKYOUWAF probe string, and fail2ban-banned IPs. Drupal paths are intentionally NOT blocked here since this is a Drupal site.',
+		'description' => 'Block Paths, AI Crawlers, IP Lists',
+		'notes'       => 'Blocks sensitive paths, AI training crawlers by Cloudflare bot category, the FYOUWAF probe string, and banned IPs list. Drupal paths are intentionally NOT blocked here since this is a Drupal site.',
 		'expression'  => $wp_paths . ' or ' . $ai_crawlers . ' or ' . $fu_waf . ' or ' . $fail2ban_block,
 		'action'      => 'block',
 	),
@@ -653,9 +681,9 @@ $squarecandy_rules_drupal = array(
 		'action'      => 'block',
 	),
 	'managed_challenge_hosts' => array(
-		'description' => 'Managed Challenge Web Hosts, Cloud Providers, TOR',
-		'notes'       => 'Same challenge rules as the free WordPress ruleset: hosting ASNs, cloud providers, TOR exit nodes, fake Chrome UAs, and login page protection.',
-		'expression'  => $challenge_asns . ' or ' . $tor . ' or ' . $fake_chrome . ' or ' . $login_protection,
+		'description' => 'Managed Challenge Web Hosts, Cloud Providers, TOR, Drupal Paths',
+		'notes'       => 'Same challenge rules as the free WordPress ruleset: hosting ASNs, cloud providers, TOR exit nodes, fake Chrome UAs, and login page protection. Also challenges sensitive Drupal paths (update.php, install.php, core directories, version-fingerprinting text files) — bypassed for logged-in Drupal users (SESS cookie present).',
+		'expression'  => $challenge_asns . ' or ' . $tor . ' or ' . $fake_chrome . ' or ' . $login_protection . ' or ((' . $drupal_protected_paths . ') and not http.cookie contains "SESS")',
 		'action'      => 'managed_challenge',
 	),
 );
