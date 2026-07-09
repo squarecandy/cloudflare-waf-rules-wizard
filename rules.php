@@ -496,7 +496,6 @@ $fail2ban_block   = '(ip.src in $' . $fail2ban_list_id . ')';
 
 $login_paths = array(
 	'/wp-login.php',
-	'/user',
 	'/login/',
 );
 
@@ -522,6 +521,22 @@ $login_protection = '(' . implode(
 			return '(http.request.uri.path eq "' . $path . '" and not (' . $login_exclusion_expr . '))';
 		},
 		$login_paths
+	)
+) . ')';
+
+$drupal_login_paths = array(
+	'/wp-login.php',
+	'/login/',
+	'/user',
+);
+
+$drupal_login_protection = '(' . implode(
+	' or ',
+	array_map(
+		function ( $path ) use ( $login_exclusion_expr ) {
+			return '(http.request.uri.path eq "' . $path . '" and not (' . $login_exclusion_expr . '))';
+		},
+		$drupal_login_paths
 	)
 ) . ')';
 
@@ -684,6 +699,39 @@ $squarecandy_rules_drupal = array(
 	'managed_challenge_hosts' => array(
 		'description' => 'Managed Challenge Web Hosts, Cloud Providers, TOR, Drupal Paths',
 		'notes'       => 'Same challenge rules as the free WordPress ruleset: hosting ASNs, cloud providers, TOR exit nodes, fake Chrome UAs, and login page protection. Also challenges sensitive Drupal paths (update.php, install.php, core directories, version-fingerprinting text files) — bypassed for logged-in Drupal users (SESS cookie present).',
+		'expression'  => $challenge_asns . ' or ' . $tor . ' or ' . $fake_chrome . ' or ' . $drupal_login_protection . ' or ((' . $drupal_protected_paths . ') and not http.cookie contains "SESS")',
+		'action'      => 'managed_challenge',
+	),
+);
+
+$squarecandy_rules_drupal_tod = array(
+	'good_actors_allow'       => array(
+		'description'       => 'Good Actors Allow',
+		'notes'             => 'Same allowlist as the free WordPress ruleset — trusted bots and known services bypass all WAF checks. Also allows all /.well-known/* paths (Let\'s Encrypt ACME and other well-known URI uses).',
+		'expression'        => $allow_expression_free . ' or (starts_with(http.request.uri.path, "/.well-known"))',
+		'action'            => 'skip',
+		'action_parameters' => array(
+			'ruleset'  => 'current',
+			'phases'   => array( 'http_ratelimit', 'http_request_sbfm', 'http_request_firewall_managed' ),
+			'products' => array( 'uaBlock', 'zoneLockdown', 'waf', 'rateLimit', 'bic', 'hot', 'securityLevel' ),
+		),
+	),
+	'block_paths'             => array(
+		'description' => 'Block Paths, AI Crawlers, IP Lists',
+		'notes'       => 'Blocks sensitive paths, AI training crawlers by Cloudflare bot category, the FYOUWAF probe string, and banned IPs list. Drupal paths are intentionally NOT blocked here since this is a Drupal site.',
+		'expression'  => $wp_paths . ' or ' . $ai_crawlers . ' or ' . $fu_waf . ' or ' . $fail2ban_block,
+		'action'      => 'block',
+	),
+	'block_crawlers'          => array(
+		'description' => 'Block Aggressive Crawlers',
+		'notes'       => 'Same aggressive crawler blocklist as the free WordPress ruleset.',
+		'expression'  => $aggressive_crawlers,
+		'action'      => 'block',
+	),
+	'managed_challenge_hosts' => array(
+		'description' => 'Managed Challenge Web Hosts, Cloud Providers, TOR, Drupal Paths',
+		'notes'       => 'Same challenge rules as the free WordPress ruleset: hosting ASNs, cloud providers, TOR exit nodes, fake Chrome UAs, and login page protection. Also challenges sensitive Drupal paths (update.php, install.php, core directories, version-fingerprinting text files) — bypassed for logged-in Drupal users (SESS cookie present).',
+		// note: using regular $login_protection here because TOD doesn't want /user to be challenged
 		'expression'  => $challenge_asns . ' or ' . $tor . ' or ' . $fake_chrome . ' or ' . $login_protection . ' or ((' . $drupal_protected_paths . ') and not http.cookie contains "SESS")',
 		'action'      => 'managed_challenge',
 	),
@@ -724,20 +772,24 @@ $presswizards_rules = array(
 );
 
 $rulesets = array(
-	'squarecandy_rules'           => array(
+	'squarecandy_rules'            => array(
 		'description' => 'Square Candy FREE Rules 2026-03',
 		'rules'       => $squarecandy_rules_free,
 	),
-	'squarecandy_rules_ecommerce' => array(
+	'squarecandy_rules_ecommerce'  => array(
 		'description' => 'Square Candy FREE Ecommerce Rules 2026-03',
 		'rules'       => $squarecandy_rules_free_ecommmerce,
 	),
-	'squarecandy_rules_pro'       => array(
+	'squarecandy_rules_pro'        => array(
 		'description' => 'Square Candy PRO Rules 2026-03',
 		'rules'       => $squarecandy_rules_pro,
 	),
-	'squarecandy_rules_drupal'    => array(
+	'squarecandy_rules_drupal'     => array(
 		'description' => 'Square Candy Drupal Rules 2026-03',
 		'rules'       => $squarecandy_rules_drupal,
+	),
+	'squarecandy_rules_drupal_tod' => array(
+		'description' => 'Square Candy Drupal Rules TOD 2026-07-09',
+		'rules'       => $squarecandy_rules_drupal_tod,
 	),
 );
