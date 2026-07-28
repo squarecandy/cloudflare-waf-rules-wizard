@@ -607,6 +607,131 @@ if ( $setting === 'fail2ban_download_config' ) {
 	exit;
 }
 
+// --- Parked Domain Actions ---
+
+// Return zones for a given account_id, filtered from the zones cache.
+if ( 'park_get_account_zones' === $setting ) {
+	$account_id = isset( $_POST['account_id'] ) ? trim( $_POST['account_id'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput
+	if ( ! in_array( $account_id, CLOUDFLARE_ACCOUNT_IDS, true ) ) {
+		echo json_encode(
+			array(
+				'success' => false,
+				'message' => 'Invalid account ID.',
+			)
+		);
+		exit;
+	}
+
+	$cached_zones = pw_cache_get( 'zones' );
+	if ( ! $cached_zones ) {
+		$cached_zones = pw_get_cloudflare_zones( CLOUDFLARE_ACCOUNT_IDS, CLOUDFLARE_API_KEY, CLOUDFLARE_EMAIL );
+		if ( is_array( $cached_zones ) ) {
+			pw_cache_set( 'zones', $cached_zones );
+		}
+	}
+
+	$account_zones = array();
+	if ( is_array( $cached_zones ) ) {
+		foreach ( $cached_zones as $zone ) {
+			$zone_account_id = isset( $zone['account']['id'] ) ? $zone['account']['id'] : '';
+			if ( $zone_account_id === $account_id ) {
+				$account_zones[] = array(
+					'id'   => $zone['id'],
+					'name' => $zone['name'],
+				);
+			}
+		}
+	}
+
+	// Sort alphabetically by domain name.
+	usort(
+		$account_zones,
+		function ( $a, $b ) {
+			return strcmp( $a['name'], $b['name'] );
+		}
+	);
+
+	echo json_encode(
+		array(
+			'success' => true,
+			'zones'   => $account_zones,
+		)
+	);
+	exit;
+}
+
+// Check whether a zone has existing DNS records that would block applying the parked template.
+if ( 'park_check_dns' === $setting ) {
+	$zone_id            = isset( $_POST['zone_id'] ) ? preg_replace( '/[^a-zA-Z0-9]/', '', $_POST['zone_id'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput
+	$park_check_domain  = isset( $_POST['domain'] ) ? preg_replace( '/[^a-zA-Z0-9.\-]/', '', $_POST['domain'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput
+	$park_check_primary = isset( $_POST['primary_domain'] ) ? preg_replace( '/[^a-zA-Z0-9.\-]/', '', $_POST['primary_domain'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput
+	if ( empty( $zone_id ) ) {
+		echo json_encode(
+			array(
+				'success' => false,
+				'message' => 'Missing zone_id.',
+			)
+		);
+		exit;
+	}
+
+	if ( ! empty( $park_check_domain ) && ! empty( $park_check_primary ) ) {
+		$smart = pw_park_check_dns_smart( $zone_id, $park_check_domain, $park_check_primary, CLOUDFLARE_API_KEY, CLOUDFLARE_EMAIL );
+		echo json_encode( array_merge( array( 'success' => true ), $smart ) );
+	} else {
+		// Fallback: treat all records as foreign.
+		$records = pw_park_get_all_dns_records( $zone_id, CLOUDFLARE_API_KEY, CLOUDFLARE_EMAIL );
+		echo json_encode(
+			array(
+				'success'      => true,
+				'has_blockers' => ! empty( $records ),
+				'foreign'      => $records,
+				'matching'     => array(),
+			)
+		);
+	}
+	exit;
+}
+
+// Apply parked-domain DNS records + redirect rule to a single zone.
+if ( 'park_apply' === $setting ) {
+	$park_zone_id        = isset( $_POST['zone_id'] ) ? preg_replace( '/[^a-zA-Z0-9]/', '', $_POST['zone_id'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput
+	$park_domain         = isset( $_POST['domain'] ) ? preg_replace( '/[^a-zA-Z0-9.\-]/', '', $_POST['domain'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput
+	$park_primary_domain = isset( $_POST['primary_domain'] ) ? preg_replace( '/[^a-zA-Z0-9.\-]/', '', $_POST['primary_domain'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput
+
+	if ( empty( $park_zone_id ) || empty( $park_domain ) || empty( $park_primary_domain ) ) {
+		echo json_encode(
+			array(
+				'success' => false,
+				'message' => 'Missing required parameters.',
+			)
+		);
+		exit;
+	}
+
+	$result = pw_park_apply( $park_zone_id, $park_domain, $park_primary_domain, CLOUDFLARE_API_KEY, CLOUDFLARE_EMAIL );
+
+	// Attach a dashboard URL so the UI can offer a manual fallback if the redirect rule API fails.
+	$park_account_id  = '';
+	$park_zones_cache = pw_cache_get( 'zones' );
+	if ( $park_zones_cache ) {
+		foreach ( $park_zones_cache as $park_z ) {
+			if ( isset( $park_z['id'] ) && $park_z['id'] === $park_zone_id ) {
+				$park_account_id = isset( $park_z['account']['id'] ) ? $park_z['account']['id'] : '';
+				break;
+			}
+		}
+	}
+	if ( $park_account_id && $park_domain ) {
+		$result['redirect_dashboard_url'] = 'https://dash.cloudflare.com/' . rawurlencode( $park_account_id ) . '/' . rawurlencode( $park_domain ) . '/rules/redirect-rules/new';
+	}
+
+	echo json_encode( $result );
+	exit;
+}
+
+// --- End Parked Domain Actions ---
+
 // --- End Fail2ban Actions ---
 
 // For other settings, require zone_id and value

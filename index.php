@@ -46,7 +46,11 @@ require_once 'config.php';
 					<a href="index.php?page=nginx-rules">Nginx Rules</a>
 				</li>			<li class="<?php echo 'fail2ban-setup' === $current_page ? 'active' : ''; ?>">
 				<a href="index.php?page=fail2ban-setup">Fail2ban Setup</a>
-			</li>			</ul>
+			</li>
+			<li class="<?php echo 'parked-domains' === $current_page ? 'active' : ''; ?>">
+				<a href="index.php?page=parked-domains">Parked Domains</a>
+			</li>
+			</ul>
 		</div>
 		<?php
 		if (
@@ -78,6 +82,8 @@ require_once 'config.php';
 			include 'nginx-rules.php';
 		} elseif ( 'fail2ban-setup' === $current_page ) {
 			include 'fail2ban-setup.php';
+		} elseif ( 'parked-domains' === $current_page ) {
+			include 'parked-domains.php';
 		} elseif ( 'waf-rules' === $current_page ) {
 			include 'waf-rules.php';
 		} else { // Default: View Rulesets

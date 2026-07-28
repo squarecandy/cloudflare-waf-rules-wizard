@@ -1447,3 +1447,304 @@ if ( ! function_exists( 'pre_r' ) ) :
 		print '</pre>';
 	}
 endif;
+
+// =============================================================================
+// Parked Domain Helpers
+// =============================================================================
+
+// Get ALL DNS records for a zone (any record type) — used to detect existing records
+// before applying the parked-domain template.
+// Build the list of DNS records that pw_park_apply will create, in normalized
+// form (lowercase names, TXT content without outer quotes) for comparison.
+function pw_park_build_expected_records( $domain, $primary_domain ) {
+	return array(
+		array(
+			'type'    => 'CNAME',
+			'name'    => strtolower( $domain ),
+			'content' => strtolower( $primary_domain ),
+		),
+		array(
+			'type'    => 'CNAME',
+			'name'    => strtolower( 'www.' . $domain ),
+			'content' => strtolower( $primary_domain ),
+		),
+		array(
+			'type'    => 'TXT',
+			'name'    => strtolower( $domain ),
+			'content' => 'v=spf1 -all',
+		),
+		array(
+			'type'    => 'TXT',
+			'name'    => strtolower( '*.' . $domain ),
+			'content' => 'v=spf1 -all',
+		),
+		array(
+			'type'    => 'TXT',
+			'name'    => strtolower( '_dmarc.' . $domain ),
+			'content' => 'v=dmarc1; p=reject; sp=reject; adkim=s; aspf=s',
+		),
+		array(
+			'type'    => 'MX',
+			'name'    => strtolower( $domain ),
+			'content' => '.',
+		),
+		array(
+			'type'    => 'MX',
+			'name'    => strtolower( '*.' . $domain ),
+			'content' => '.',
+		),
+	);
+}
+
+// Smart DNS check: separates existing records into 'matching' (already correct)
+// and 'foreign' (unexpected — must be cleared). Returns has_blockers=true only
+// when foreign records exist.
+function pw_park_check_dns_smart( $zone_id, $domain, $primary_domain, $api_key, $api_email ) {
+	$existing = pw_park_get_all_dns_records( $zone_id, $api_key, $api_email );
+	$expected = pw_park_build_expected_records( $domain, $primary_domain );
+
+	$foreign  = array();
+	$matching = array();
+
+	foreach ( $existing as $rec ) {
+		$type    = strtoupper( isset( $rec['type'] ) ? $rec['type'] : '' );
+		$name    = strtolower( trim( isset( $rec['name'] ) ? $rec['name'] : '', '.' ) );
+		$content = trim( isset( $rec['content'] ) ? $rec['content'] : '' );
+
+		// Strip surrounding double-quotes from TXT content for comparison.
+		if ( 'TXT' === $type && strlen( $content ) >= 2
+			&& '"' === $content[0] && '"' === substr( $content, -1 ) ) {
+			$content = substr( $content, 1, -1 );
+		}
+		$content_norm = strtolower( $content );
+
+		$is_match = false;
+		foreach ( $expected as $exp ) {
+			if ( $exp['type'] === $type && $exp['name'] === $name && $exp['content'] === $content_norm ) {
+				$is_match = true;
+				break;
+			}
+		}
+
+		$row = array(
+			'type'    => $type,
+			'name'    => $name,
+			'content' => $content,
+		);
+		if ( $is_match ) {
+			$matching[] = $row;
+		} else {
+			$foreign[] = $row;
+		}
+	}
+
+	return array(
+		'foreign'      => $foreign,
+		'matching'     => $matching,
+		'has_blockers' => ! empty( $foreign ),
+	);
+}
+
+function pw_park_get_all_dns_records( $zone_id, $api_key, $api_email ) {
+	$headers     = array(
+		"X-Auth-Email: $api_email",
+		"X-Auth-Key: $api_key",
+		'Content-Type: application/json',
+	);
+	$per_page    = 100;
+	$page        = 1;
+	$all_records = array();
+
+	do {
+		$url      = "https://api.cloudflare.com/client/v4/zones/{$zone_id}/dns_records?per_page={$per_page}&page={$page}";
+		$response = pw_make_curl_request( $url, 'GET', $headers );
+
+		if ( ! isset( $response['success'] ) || true !== $response['success'] ) {
+			return array();
+		}
+
+		if ( isset( $response['result'] ) && is_array( $response['result'] ) ) {
+			foreach ( $response['result'] as $record ) {
+				$all_records[] = array(
+					'id'      => isset( $record['id'] ) ? $record['id'] : '',
+					'type'    => isset( $record['type'] ) ? $record['type'] : '',
+					'name'    => isset( $record['name'] ) ? $record['name'] : '',
+					'content' => isset( $record['content'] ) ? $record['content'] : '',
+				);
+			}
+		}
+
+		$total_pages = isset( $response['result_info']['total_pages'] ) ? (int) $response['result_info']['total_pages'] : 1;
+		$page++;
+
+	} while ( $page <= $total_pages );
+
+	return $all_records;
+}
+
+// Create a single DNS record for a zone.
+// Returns ['success' => bool, 'message' => string].
+function pw_park_create_dns_record( $zone_id, $api_key, $api_email, $record_data ) {
+	$headers  = array(
+		"X-Auth-Email: $api_email",
+		"X-Auth-Key: $api_key",
+		'Content-Type: application/json',
+	);
+	$url      = "https://api.cloudflare.com/client/v4/zones/{$zone_id}/dns_records";
+	$response = pw_make_curl_request( $url, 'POST', $headers, $record_data );
+
+	if ( isset( $response['success'] ) && true === $response['success'] ) {
+		return array(
+			'success' => true,
+			'message' => 'Created.',
+		);
+	}
+	// Error code 81057 = "An identical record already exists."
+	// Error code 81053 = "An A, AAAA, or CNAME record with that host already exists."
+	// Both mean the record is already in place — treat as skipped, not a failure.
+	$err_code = isset( $response['errors'][0]['code'] ) ? (int) $response['errors'][0]['code'] : 0;
+	$err      = isset( $response['errors'][0]['message'] ) ? $response['errors'][0]['message'] : 'Unknown error';
+	if (
+		81057 === $err_code ||
+		81053 === $err_code ||
+		false !== stripos( $err, 'identical record already exists' ) ||
+		false !== stripos( $err, 'A, AAAA, or CNAME record with that host already exists' )
+	) {
+		return array(
+			'success' => true,
+			'skipped' => true,
+			'message' => 'Already exists — skipped.',
+		);
+	}
+	return array(
+		'success' => false,
+		'message' => $err,
+	);
+}
+
+// Create or replace the redirect ruleset for a parked zone.
+// Adds a single 301 redirect rule sending all traffic to $primary_domain.
+// Returns ['success' => bool, 'message' => string].
+function pw_park_set_redirect_rule( $zone_id, $primary_domain, $api_key, $api_email ) {
+	$headers = array(
+		"X-Auth-Email: $api_email",
+		"X-Auth-Key: $api_key",
+		'Content-Type: application/json',
+	);
+
+	$rule = array(
+		'expression'        => 'true',
+		'action'            => 'redirect',
+		'action_parameters' => array(
+			'from_value' => array(
+				'target_url'            => array(
+					'value' => 'https://' . $primary_domain,
+				),
+				'status_code'           => 301,
+				'preserve_query_string' => false,
+			),
+		),
+		'description'       => 'Redirect all traffic to primary domain [PARKED]',
+		'enabled'           => true,
+	);
+
+	// Use the phase entrypoint — PUT creates or replaces the redirect ruleset.
+	$url      = "https://api.cloudflare.com/client/v4/zones/{$zone_id}/rulesets/phases/http_request_redirect/entrypoint";
+	$data     = array( 'rules' => array( $rule ) );
+	$response = pw_make_curl_request( $url, 'PUT', $headers, $data );
+
+	if ( isset( $response['success'] ) && true === $response['success'] ) {
+		return array(
+			'success' => true,
+			'message' => 'Redirect rule set.',
+		);
+	}
+	$err = isset( $response['errors'][0]['message'] ) ? $response['errors'][0]['message'] : 'Unknown error';
+	return array(
+		'success' => false,
+		'message' => $err,
+	);
+}
+
+// Apply all parked-domain DNS records to a zone plus a 301 redirect rule.
+// Returns ['success' => bool, 'dns' => [...per-record results], 'redirect' => [...]].
+function pw_park_apply( $zone_id, $domain, $primary_domain, $api_key, $api_email ) {
+	$records = array(
+		array(
+			'type'    => 'CNAME',
+			'name'    => $domain,
+			'content' => $primary_domain,
+			'proxied' => true,
+			'ttl'     => 1,
+		),
+		array(
+			'type'    => 'CNAME',
+			'name'    => 'www.' . $domain,
+			'content' => $primary_domain,
+			'proxied' => true,
+			'ttl'     => 1,
+		),
+		array(
+			'type'    => 'TXT',
+			'name'    => $domain,
+			'content' => '"v=spf1 -all"',
+			'ttl'     => 1,
+		),
+		array(
+			'type'    => 'TXT',
+			'name'    => '*.' . $domain,
+			'content' => '"v=spf1 -all"',
+			'ttl'     => 1,
+		),
+		array(
+			'type'    => 'TXT',
+			'name'    => '_dmarc.' . $domain,
+			'content' => '"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"',
+			'ttl'     => 1,
+		),
+		array(
+			'type'     => 'MX',
+			'name'     => $domain,
+			'content'  => '.',
+			'priority' => 0,
+			'ttl'      => 1,
+		),
+		array(
+			'type'     => 'MX',
+			'name'     => '*.' . $domain,
+			'content'  => '.',
+			'priority' => 0,
+			'ttl'      => 1,
+		),
+	);
+
+	$dns_results = array();
+	$all_dns_ok  = true;
+	foreach ( $records as $record ) {
+		$label  = $record['type'] . ' ' . $record['name'];
+		$result = pw_park_create_dns_record( $zone_id, $api_key, $api_email, $record );
+		if ( ! $result['success'] ) {
+			$all_dns_ok = false;
+		}
+		$dns_results[] = array(
+			'label'   => $label,
+			'success' => $result['success'],
+			'skipped' => ! empty( $result['skipped'] ),
+			'message' => $result['message'],
+		);
+	}
+
+	// The redirect rule phase is not available via the API for standard zones.
+	// Always return manual=true so the UI can prompt the user to add it via the dashboard.
+	$redirect_result = array(
+		'success' => false,
+		'manual'  => true,
+		'message' => 'Must be added manually via Cloudflare Dashboard.',
+	);
+
+	return array(
+		'success'  => $all_dns_ok,
+		'dns'      => $dns_results,
+		'redirect' => $redirect_result,
+	);
+}
