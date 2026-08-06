@@ -21,8 +21,11 @@ $googlebot = '(cf.verified_bot_category in {"Search Engine Crawler" "Advertising
 $bingbot = '(cf.verified_bot_category in {"Search Engine Crawler" "Monitoring & Analytics" "Advertising & Marketing" "Page Preview" "Academic Research" "Security" "Accessibility" "Webhooks" "Feed Fetcher" "Aggregator"} and http.user_agent contains "Bing" and ' . $not_staging . ')';
 // Allow DuckDuck
 $duckduckgo = '(cf.verified_bot_category eq "Search Engine Crawler" and http.user_agent contains "DuckDuckBot" and ' . $not_staging . ')';
-// Allow verified page preview bots
-$page_preview = '(cf.verified_bot_category eq "Page Preview")';
+// Allow verified page preview bots (Slack, Twitter/X, LinkedIn, Discord, Telegram, WhatsApp, Pinterest, etc.)
+// Exclude all Meta bots — Meta registers aggressive crawlers (meta-externalagent, meta-webindexer, etc.)
+// under this category. facebookexternalhit (legitimate FB link preview) is collateral, but Meta's
+// pattern of abusing this category makes a blanket exclusion the safer default.
+$page_preview = '(cf.verified_bot_category eq "Page Preview" and not http.user_agent contains "meta-")';
 // Allow Wayback Machine
 $wayback = '(http.user_agent contains "archive.org" and cf.client.bot)';
 // Allow Accessibility Bots
@@ -459,6 +462,10 @@ $wp_paths .= ' or (http.request.uri.path contains "wp/v2/users" and not http.coo
 
 // Exact match only — avoid blocking /wp-admin/plugin-install.php and similar legitimate paths.
 $wp_paths .= ' or (http.request.uri.path eq "/wp-admin/install.php")';
+
+// Block Meta WebIndexer scraping paginated event archives and The Events Calendar date queries.
+$meta_event_crawl = '((starts_with(http.request.uri.path, "/events/list/page/") or http.request.uri.query contains "tribe-bar-date=") and http.user_agent contains "meta-webindexer")';
+$wp_paths        .= ' or ' . $meta_event_crawl;
 
 // Block AI training crawlers by Cloudflare bot category.
 // "AI Assistant" is intentionally excluded — it covers chatgpt-user and claude-web (live retrieval bots
