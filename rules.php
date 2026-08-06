@@ -80,6 +80,12 @@ $squarecandy_server_ips = array(
 
 $self_access = '(ip.src in {' . implode( ' ', $squarecandy_server_ips ) . '})';
 
+// Allow Apple Pay / Adyen domain verification — exact path, GET only.
+// File is public by design; no ASN restriction needed.
+// Also allows Adyen (AS60764) broadly for payment webhook delivery.
+$applepay = '(http.request.uri.path eq "/.well-known/apple-developer-merchantid-domain-association" and http.request.method eq "GET")';
+$adyen    = '(ip.src.asnum eq 200596)'; // Adyen N.V. (AS200596) — payment processor; no static IP list available
+
 // Allow Google Calendar to access ical feeds
 $gcal = '(http.user_agent eq "Google-Calendar-Importer" and http.request.uri.query contains "ical=1")';
 
@@ -105,6 +111,8 @@ $allow_free            = array(
 	$betteruptime,
 	$self_access,
 	$gcal,
+	$applepay,
+	$adyen,
 );
 $allow_expression_free = implode( ' or ', $allow_free );
 
