@@ -475,6 +475,42 @@ $wp_paths .= ' or (http.request.uri.path eq "/wp-admin/install.php")';
 $meta_event_crawl = '((starts_with(http.request.uri.path, "/events/list/page/") or http.request.uri.query contains "tribe-bar-date=") and http.user_agent contains "meta-webindexer")';
 $wp_paths        .= ' or ' . $meta_event_crawl;
 
+// Managed-challenge sensitive file probes — paths that should never be publicly accessible:
+// credentials, config files, backup files, admin tools, and server tool fingerprinting.
+// Intentionally excluded: config. (too broad — many WP plugin paths match), /search (WP search
+// results pages), cmd= in query (WooCommerce uses it), and Python UA (moved to crawlers blocklist).
+$sensitive_probe_strings = array(
+	'.yml',          // YAML config files (docker-compose.yml, .travis.yml, etc.)
+	'.yaml',         // YAML config files
+	'.ini',          // PHP/server ini config files
+	'.sh',           // Shell scripts (should not be web-accessible)
+	'.old',          // Old/replaced file copies
+	'.save',         // Saved backup copies
+	'.backup',       // Backup files (.bak is already blocked in $wp_paths)
+	'credentials',   // AWS credentials and credential store files
+	'adminer',       // Adminer DB admin tool
+	'composer.lock', // Dependency lock file — version fingerprinting
+	'keys.json',     // API key files
+	'/secrets.',     // Secret config files (e.g. /secrets.env)
+	'/secrets/',     // Secrets directory
+	'aws.json',      // AWS config/credentials file
+	'readme.txt',    // Version fingerprinting (readme.html is already blocked)
+);
+$sensitive_probes        = implode(
+	' or ',
+	array_map(
+		function ( $path ) {
+			return '(http.request.uri.path contains "' . $path . '")';
+		},
+		$sensitive_probe_strings
+	)
+);
+// .log files outside /wp-content/ — debug logs and server logs should not be public;
+// /wp-content/ is excluded because WP plugins legitimately create log files there.
+$sensitive_probes .= ' or (http.request.uri.path contains ".log" and not http.request.uri.path contains "/wp-content/")';
+// phpinfo probe in query string (path-based /phpinfo is already blocked in $wp_paths)
+$sensitive_probes .= ' or (http.request.uri.query contains "phpinfo")';
+
 // Block AI training crawlers by Cloudflare bot category.
 // "AI Assistant" is intentionally excluded — it covers chatgpt-user and claude-web (live retrieval bots
 // that drive authoritative referral traffic). Training crawlers (gptbot, claudebot, etc.) are covered
@@ -610,8 +646,8 @@ $squarecandy_rules_free = array(
 	),
 	'managed_challenge_hosts' => array(
 		'description' => 'Managed Challenge Web Hosts, Cloud Providers, TOR',
-		'notes'       => 'Issues a managed challenge to traffic from cloud/hosting ASNs (AWS, GCP, Azure, DigitalOcean, OVH, Hetzner, etc.), TOR exit nodes, requests with a spoofed Chrome UA (missing sec-ch-ua header), and login page requests.',
-		'expression'  => $challenge_asns . ' or ' . $tor . ' or ' . $fake_chrome . ' or ' . $login_protection . ' or ' . $staging_challenge,
+		'notes'       => 'Issues a managed challenge to traffic from cloud/hosting ASNs (AWS, GCP, Azure, DigitalOcean, OVH, Hetzner, etc.), TOR exit nodes, requests with a spoofed Chrome UA (missing sec-ch-ua header), login page requests, and requests probing sensitive file paths (credentials, config files, backup files, admin tools, etc.).',
+		'expression'  => $challenge_asns . ' or ' . $tor . ' or ' . $fake_chrome . ' or ' . $login_protection . ' or ' . $staging_challenge . ' or ' . $sensitive_probes,
 		'action'      => 'managed_challenge',
 	),
 );
