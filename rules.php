@@ -236,6 +236,7 @@ $web_hosts = array(
 	'7552', // Vietnam, Viettel Group - seen abusing Orion 2026/04
 	'45899', // Vietname, VNPT Corp - seen abusing Orion 2026/04
 	'55967', // Beijing Baidu Netcom Science and Technology Co., Ltd. - seen abusing MDHistory 2026/05
+	'63023', // GTHost (gthost.com) — US hosting/cloud provider, seen in legacy presswizards rules
 );
 $web_hosts = implode( ' ', $web_hosts );
 
