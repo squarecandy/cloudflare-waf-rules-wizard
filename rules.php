@@ -306,8 +306,7 @@ $aggressive_crawlers_free = array(
 	'petalbot',
 	'production bot',
 	'program shareware',
-	'python-httpx',      // Python HTTP client used in modern scrapers
-	'python-requests',   // Python requests library — classic scraper sibling of python-httpx
+	'python',            // Generic Python UA — catches Python/3.x, python-httpx, python-requests, and other raw Python HTTP clients
 	'scan4mail',
 	'scrapy',            // Python scraping framework
 	'screaming frog',
