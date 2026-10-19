@@ -237,6 +237,7 @@ $web_hosts = array(
 	'45899', // Vietname, VNPT Corp - seen abusing Orion 2026/04
 	'55967', // Beijing Baidu Netcom Science and Technology Co., Ltd. - seen abusing MDHistory 2026/05
 	'63023', // GTHost (gthost.com) — US hosting/cloud provider, seen in legacy presswizards rules
+	'8551', // Bezeq International Ltd. - Israeli hosting  https://ipinfo.io/AS8551 - seen abusing wellesleyvillagechurch.org 2026/10
 );
 $web_hosts = implode( ' ', $web_hosts );
 
