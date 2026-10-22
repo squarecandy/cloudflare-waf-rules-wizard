@@ -266,6 +266,7 @@ $aggressive_crawlers_free = array(
 	'baidu',             // Baidu is a major Chinese search engine with aggressive crawling behavior
 	'barkrowl',          // barkrowler
 	'br-crawl',          // br-crawler
+	'bridgentbot',       // seen on Colbert 2026/10
 	'brightdata',        // Bright Data scraping infrastructure; rates set by paying clients, often extremely aggressive
 	'bytedance',         // TikTok crawler
 	'bytespider',        // ByteDance/TikTok crawler
@@ -280,6 +281,7 @@ $aggressive_crawlers_free = array(
 	'diffbot',           // Commercial data extraction service; ignores crawl-delay, frequently hits multiple pages/sec
 	'dotbot',            // Moz SEO crawler
 	'ebrowse',
+	'elevenlabs',        // Eleven Labs AI crawler; Seen on Colbert 2026/10
 	'email_hunter',
 	'email extractor',
 	'extractorp',        // extractorpro
@@ -289,14 +291,17 @@ $aggressive_crawlers_free = array(
 	'google-extended',   // Google Gemini/Vertex AI training crawler (distinct from Googlebot search crawler)
 	'gptbot',            // OpenAI training crawler (block training; note: chatgpt-user = live retrieval = do NOT block)
 	'iaskspider',        // iaskspider; iAsk.ai training crawler
+	'ibou',              // ibou crawler; seen on Colbert 2026/10
 	'img2dataset',       // image dataset harvesting tool
 	'letscrawl',         // letscrawl.com
 	'libwww-perl',       // old Perl HTTP client, rarely legitimate
+	'linkupbot',         // seen on Colbert 2026/10
 	'lmqueue',           // lmqueuebot
 	'mail.ru',           // Mail.RU_Bot
 	'marginalia',        // search.marginalia.nu
 	'meta-extern',       // meta-externalagent; Meta/Facebook AI model training. Stops AI training; no effect on link previews
 	'mj12bot',
+	'monacosearchbot',   // seen on Colbert 2026/10
 	'napbot',            // web scraper. seen in the wild on red poppy in 2026
 	'nasa search',
 	'netsystems',        // netsystemsresearch; aggressive "research" crawler
@@ -308,6 +313,7 @@ $aggressive_crawlers_free = array(
 	'production bot',
 	'program shareware',
 	'python',            // Generic Python UA — catches Python/3.x, python-httpx, python-requests, and other raw Python HTTP clients
+	'qlyzebot',          // Seen on Colbert 2026/10
 	'scan4mail',
 	'scrapy',            // Python scraping framework
 	'screaming frog',
@@ -321,7 +327,9 @@ $aggressive_crawlers_free = array(
 	'shablast',          // ShablastBot
 	'siteaudit',         // SiteAuditBot; SEMRush SEO crawler (new name)
 	'sleepbot',          // web scraper. seen in the wild on red poppy in 2026
+	'shapbot',           // seen on Colbert 2026/10
 	'snap',              // snap.com + snapbot (merged)
+	'sofyabot',          // seen on Colbert 2026/10
 	'sogou',
 	'sohu',              // sohu agent
 	'sqlmap',            // SQL injection attack tool
