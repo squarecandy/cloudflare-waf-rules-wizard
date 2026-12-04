@@ -455,7 +455,7 @@ $wp_path_strings = array(
 	'/tel%3a',          // href injection probes (URL-encoded)
 	'/mailto',          // href injection probes (/mailto: and /mailto%3a)
 	'/.git',            // git repo/object exposure
-	'/phpinfo',         // PHP info disclosure
+	'phpinfo',          // PHP info disclosure (matched anywhere in the path)
 	'/phpmyadmin',      // DB admin panel probe
 	'readme.html',      // WordPress version fingerprinting
 	'license.txt',      // WordPress version fingerprinting
@@ -560,7 +560,6 @@ $fail2ban_list_id = defined( 'FAIL2BAN_LIST_ID' ) ? FAIL2BAN_LIST_ID : 'cf_fail2
 $fail2ban_block   = '(ip.src in $' . $fail2ban_list_id . ')';
 
 $login_paths = array(
-	'/wp-login.php',
 	'/login/',
 );
 
@@ -579,7 +578,12 @@ $login_exclusion_expr = implode(
 	)
 );
 
-$login_protection = '(' . implode(
+// wp-login.php at any depth (/wp-login.php, /wp/wp-login.php, /site/wp-login.php). Crawlers probe
+// subdirectory installs, and the resulting 404s still cost server resources. Challenged, not blocked,
+// so legitimate subdirectory multisite logins still work.
+$wp_login_any_path = '(http.request.uri.path contains "wp-login.php" and not (' . $login_exclusion_expr . '))';
+
+$login_protection = '(' . $wp_login_any_path . ' or ' . implode(
 	' or ',
 	array_map(
 		function ( $path ) use ( $login_exclusion_expr ) {
@@ -590,12 +594,11 @@ $login_protection = '(' . implode(
 ) . ')';
 
 $drupal_login_paths = array(
-	'/wp-login.php',
 	'/login/',
 	'/user',
 );
 
-$drupal_login_protection = '(' . implode(
+$drupal_login_protection = '(' . $wp_login_any_path . ' or ' . implode(
 	' or ',
 	array_map(
 		function ( $path ) use ( $login_exclusion_expr ) {
@@ -725,7 +728,7 @@ $squarecandy_rules_pro = array(
 	),
 	'login_protection'        => array(
 		'description' => 'Login Protection',
-		'notes'       => 'Issues a managed challenge on /wp-login.php, /user, and /login/ — excluding logout and postpass actions.',
+		'notes'       => 'Issues a managed challenge on wp-login.php (at any path depth), /user, and /login/ — excluding logout and postpass actions.',
 		'expression'  => $login_protection,
 		'action'      => 'managed_challenge',
 	),
