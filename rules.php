@@ -84,7 +84,7 @@ $self_access = '(ip.src in {' . implode( ' ', $squarecandy_server_ips ) . '})';
 
 // Allow Apple Pay / Adyen domain verification — exact path, GET only.
 // File is public by design; no ASN restriction needed.
-// Also allows Adyen (AS60764) broadly for payment webhook delivery.
+// Also allows Adyen (AS200596) broadly for payment webhook delivery.
 $applepay = '(http.request.uri.path eq "/.well-known/apple-developer-merchantid-domain-association" and http.request.method eq "GET")';
 $adyen    = '(ip.src.asnum eq 200596)'; // Adyen N.V. (AS200596) — payment processor; no static IP list available
 
@@ -241,6 +241,7 @@ $web_hosts = array(
 	'55967', // Beijing Baidu Netcom Science and Technology Co., Ltd. - seen abusing MDHistory 2026/05
 	'63023', // GTHost (gthost.com) — US hosting/cloud provider, seen in legacy presswizards rules
 	'8551', // Bezeq International Ltd. - Israeli hosting  https://ipinfo.io/AS8551 - seen abusing wellesleyvillagechurch.org 2026/10
+	'60764', // TK Telecom (Russia) https://ipinfo.io/AS60764
 );
 $web_hosts = implode( ' ', $web_hosts );
 
