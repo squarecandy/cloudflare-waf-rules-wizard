@@ -54,6 +54,8 @@ $github = '(http.user_agent contains "GitHub-Hookshot")';
 $asana = '(http.user_agent contains "Asana/1.4.0 WebsiteMetadataRetriever")';
 // Allow Better Uptime (GridPane Uptime Monitoring)
 $betteruptime = '(http.user_agent contains "Better Uptime Bot")';
+// Allow Termageddon site scanner
+$termageddon = '(http.user_agent eq "UC-Crawl")';
 // Allow Zenventory WC API access
 $zenventory = '(starts_with(http.request.uri.path, "/wp-json/wc") and http.user_agent contains "Zenventory")';
 // Allow Salesforce WooCommerce Calls
@@ -109,6 +111,7 @@ $allow_free            = array(
 	$github,
 	$asana,
 	$betteruptime,
+	$termageddon,
 	$self_access,
 	$gcal,
 	$applepay,
@@ -257,6 +260,7 @@ $challenge_asns = '(ip.src.asnum in {' . $cloud_asns . ' ' . $web_hosts . '} and
 // * perplexity-user (Perplexity retrieval)
 // These are distinct from training crawlers and drive authoritative referral traffic.
 $aggressive_crawlers_free = array(
+	'admin@google',      // "searchbot admin@google.com" spam bot
 	'ahrefs',
 	'aiohttp',
 	'amazonbot',
@@ -272,18 +276,16 @@ $aggressive_crawlers_free = array(
 	'bytespider',        // ByteDance/TikTok crawler
 	'ccbot',             // Common Crawl (primary LLM training data source)
 	'claudebot',         // Anthropic Claude crawler
-	'cms spider',
 	'cohere-ai',         // Cohere LLM crawler
 	'contactbot',
+	'curl/',             // raw curl; almost never a real user on a WP site
 	'datacha0s',
 	'dataforseo',        // dataforseobot
-	'dbrowse ',
 	'diffbot',           // Commercial data extraction service; ignores crawl-delay, frequently hits multiple pages/sec
 	'dotbot',            // Moz SEO crawler
-	'ebrowse',
 	'elevenlabs',        // Eleven Labs AI crawler; Seen on Colbert 2026/10
-	'email_hunter',
 	'email extractor',
+	'email_hunter',
 	'extractorp',        // extractorpro
 	'facebookbot',       // Speech recognition and language model training, Minimal user-facing impact
 	'friendlycrawl',     // friendlycrawler
@@ -294,6 +296,7 @@ $aggressive_crawlers_free = array(
 	'ibou',              // ibou crawler; seen on Colbert 2026/10
 	'img2dataset',       // image dataset harvesting tool
 	'letscrawl',         // letscrawl.com
+	'libredtail',        // libredtail-http; active attack scanner
 	'libwww-perl',       // old Perl HTTP client, rarely legitimate
 	'linkupbot',         // seen on Colbert 2026/10
 	'lmqueue',           // lmqueuebot
@@ -303,21 +306,17 @@ $aggressive_crawlers_free = array(
 	'mj12bot',
 	'monacosearchbot',   // seen on Colbert 2026/10
 	'napbot',            // web scraper. seen in the wild on red poppy in 2026
-	'nasa search',
 	'netsystems',        // netsystemsresearch; aggressive "research" crawler
 	'nikto',             // web vulnerability scanner
 	'nsauditor',
 	'panscient',         // agressive bot trying to index "people" data (business contacts)
 	'perplexitybot',
 	'petalbot',
-	'production bot',
-	'program shareware',
 	'python',            // Generic Python UA — catches Python/3.x, python-httpx, python-requests, and other raw Python HTTP clients
 	'qlyzebot',          // Seen on Colbert 2026/10
 	'scan4mail',
 	'scrapy',            // Python scraping framework
 	'screaming frog',
-	'admin@google',      // "searchbot admin@google.com" spam bot
 	'semanticscholar',   // SemanticScholarBot
 	'semrush',           // SEO crawler and scraper. Changed from SEMRushBot to SiteAuditBot in 2025. semrush.com/bot.html is still in the user agent.
 	'seokicks',          // German SEO crawler
@@ -325,9 +324,9 @@ $aggressive_crawlers_free = array(
 	'serpstat',          // SerpstatBot; SerpStat SEO crawler
 	'seznam',            // SeznamBot
 	'shablast',          // ShablastBot
+	'shapbot',           // seen on Colbert 2026/10
 	'siteaudit',         // SiteAuditBot; SEMRush SEO crawler (new name)
 	'sleepbot',          // web scraper. seen in the wild on red poppy in 2026
-	'shapbot',           // seen on Colbert 2026/10
 	'snap',              // snap.com + snapbot (merged)
 	'sofyabot',          // seen on Colbert 2026/10
 	'sogou',
@@ -336,10 +335,8 @@ $aggressive_crawlers_free = array(
 	'tiktokspider',      // TikTokSpider, new TikTok crawler (new 2026)
 	'timpi',             // timpibot
 	'tlm-audit',         // TLM Audit Scanner, abusive on Plesk server (June 2026)
-	'trackback',
 	'trendiction',       // trendictionbot
 	'turnitin',
-	'tweetmeme',         // tweetmemebot
 	'vadix',             // vadixbot
 	'webemailextrac',
 	'webvulncrawl',
@@ -353,9 +350,11 @@ $aggressive_crawlers_free = array(
 $aggressive_crawlers_pro_extra = array(
 	'blexbot',        // BLEXBot web intelligence crawler (WeSEE)
 	'cliqzbot',       // defunct Cliqz browser bot — still appears in logs
+	'cms spider',
 	'contentsmartz',
-	'curl/',          // raw curl — almost never a real user on a WP site
+	'dbrowse ',
 	'domaincrawler',  // domain enumeration crawler
+	'ebrowse',
 	'emailsiphon',    // email harvester
 	'freshbot',       // content scraper
 	'goodzer',        // web scraper
@@ -369,11 +368,16 @@ $aggressive_crawlers_pro_extra = array(
 	'megaindex',      // MegaIndex.ru Russian SEO analytics crawler
 	'mozlila',        // fake Mozilla UA used by scrapers
 	'mvaclient',
+	'nasa search',
 	'newspaper',      // content scraper, seen on Orion 2026-03
 	'omgili',         // web intelligence crawler
 	'orbbot',         // aggressive proxy bot
+	'production bot',
+	'program shareware',
 	'seocompany',     // SEO spam bot
 	'sistrix',        // SISTRIX German SEO crawler
+	'trackback',
+	'tweetmeme',
 	'velenp',         // VelenPublicWebCrawler
 	'wp-cli',         // should never come from outside the server
 );
@@ -529,6 +533,7 @@ $ai_crawlers = '(cf.verified_bot_category in {"AI Crawler" "Other"} and not http
 // Fake Google Chrome (spoofed UA: claims to be Chrome but missing sec-ch-ua client hint header)
 // Add new versions here as they appear in the wild
 $fake_chrome_versions = array(
+	'Chrome/120.0.0.0',
 	'Chrome/129.0.0.0',
 	'Chrome/130.0.0.0',
 	'Chrome/131.0.0.0',
@@ -632,7 +637,7 @@ $staging_challenge        = $staging_is_host . ' and (not http.request.method in
 $squarecandy_rules_free = array(
 	'good_actors_allow'       => array(
 		'description'       => 'Good Actors Allow',
-		'notes'             => 'Skips all WAF checks for trusted bots and known services: Google, Bing, DuckDuckGo, page preview crawlers, Wayback Machine, accessibility bots, UptimeRobot, Ping, Let\'s Encrypt, Stripe, EWWW/ExactDN, Cloudflare Observatory, GitHub Actions, Asana, Better Uptime, and Square Candy server IPs.',
+		'notes'             => 'Skips all WAF checks for trusted bots and known services: Google, Bing, DuckDuckGo, page preview crawlers, Wayback Machine, accessibility bots, UptimeRobot, Ping, Let\'s Encrypt, Stripe, EWWW/ExactDN, Cloudflare Observatory, GitHub Actions, Asana, Better Uptime, Termageddon (UC-Crawl), and Square Candy server IPs.',
 		'expression'        => $allow_expression_free,
 		'action'            => 'skip',
 		'action_parameters' => array(
