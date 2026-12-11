@@ -250,9 +250,9 @@ $challenge_asns = '(ip.src.asnum in {' . $cloud_asns . ' ' . $web_hosts . '} and
 
 // block agressive crawlers
 
-// Free tier: entries are shortened where safe to stay under Cloudflare's 4096-char rule limit.
+// Free tier: entries are shortened where safe to stay under Cloudflare's 4000-char rule limit.
 // Move lower-priority entries to $aggressive_crawlers_pro_extra as new high-priority bots are added.
-// Pro tier gets the full combined list with no char limit.
+// Pro tier has the same limit, so extras go in a second rule.
 // `matches` (regex) requires Business/WAF Advanced — so we use `contains` (free-tier compatible).
 // NOTE: Do NOT block AI *retrieval* bots — these allow AI assistants to cite your pages as sources:
 // * chatgpt-user (ChatGPT live browsing)
@@ -345,7 +345,7 @@ $aggressive_crawlers_free = array(
 	'zgrab',             // Go-based attack scanner
 );
 
-// Pro-only extras: lower-priority or less common bots. No char limit on pro tier.
+// Pro-only extras: lower-priority or less common bots, sent as a second rule on pro tier.
 // Also used by the nginx generator and fail2ban filter generator via $aggressive_crawlers_all.
 // NOTE: chatgpt-user and claude-web are intentionally NOT here — see note above.
 $aggressive_crawlers_pro_extra = array(
@@ -383,28 +383,29 @@ $aggressive_crawlers_pro_extra = array(
 	'wp-cli',         // should never come from outside the server
 );
 
-// Combined list: used for nginx rules and the pro CF rule
+// Combined list: used for nginx rules and fail2ban filters
 $aggressive_crawlers_all = array_merge( $aggressive_crawlers_free, $aggressive_crawlers_pro_extra );
 
-// CF expression for free tier (must stay under 4096 chars — run length check after adding entries)
+// CF expression for free tier (must stay under 4000 chars — run length check after adding entries)
+// Entries are joined with `or` without per-entry parentheses to save characters.
 $aggressive_crawlers = implode(
 	' or ',
 	array_map(
 		function ( $crawler ) {
-			return '(lower(http.user_agent) contains "' . $crawler . '")';
+			return 'lower(http.user_agent) contains "' . $crawler . '"';
 		},
 		$aggressive_crawlers_free
 	)
 );
 
-// CF expression for pro tier (no char limit — uses full combined list)
-$aggressive_crawlers_pro = implode(
+// CF expression for the pro tier second rule (pro tier uses $aggressive_crawlers for the first; same char limit applies)
+$aggressive_crawlers_pro_extra_expr = implode(
 	' or ',
 	array_map(
 		function ( $crawler ) {
-			return '(lower(http.user_agent) contains "' . $crawler . '")';
+			return 'lower(http.user_agent) contains "' . $crawler . '"';
 		},
-		$aggressive_crawlers_all
+		$aggressive_crawlers_pro_extra
 	)
 );
 
@@ -705,8 +706,14 @@ $squarecandy_rules_pro = array(
 	),
 	'block_crawlers'          => array(
 		'description' => 'Block Aggressive Crawlers',
-		'notes'       => 'Pro tier: full combined crawler blocklist with no character limit. Includes all free-tier entries plus additional low-priority scrapers and AI training bots.',
-		'expression'  => $aggressive_crawlers_pro,
+		'notes'       => 'Same aggressive crawler blocklist as the free WordPress ruleset.',
+		'expression'  => $aggressive_crawlers,
+		'action'      => 'block',
+	),
+	'block_crawlers_extra'    => array(
+		'description' => 'Block Aggressive Crawlers 2',
+		'notes'       => 'Pro tier only: additional low-priority scrapers and bots, split into a second rule to stay under the expression character limit.',
+		'expression'  => $aggressive_crawlers_pro_extra_expr,
 		'action'      => 'block',
 	),
 	'managed_challenge_hosts' => array(
@@ -806,6 +813,27 @@ $squarecandy_rules_drupal_tod = array(
 	),
 );
 
+$squarecandy_rules_drupal_tod_pro = $squarecandy_rules_drupal_tod;
+
+$squarecandy_rules_drupal_tod_pro['managed_challenge_login_drupal'] = array(
+	'description' => 'Managed Challenge WP Logins, Sensitive Drupal Paths',
+	'notes'       => 'Pro tier: login page protection. Also challenges sensitive Drupal paths (update.php, install.php, core directories, version-fingerprinting text files) — bypassed for logged-in Drupal users (SESS cookie present).',
+	// note: using regular $login_protection here because TOD doesn't want /user to be challenged
+	'expression'  => $login_protection . ' or ((' . $drupal_protected_paths . ') and not http.cookie contains "SESS")',
+	'action'      => 'managed_challenge',
+);
+
+$squarecandy_rules_drupal_tod_pro['managed_challenge_hosts'] = $squarecandy_rules_pro['managed_challenge_hosts'];
+
+unset( $squarecandy_rules_drupal_tod_pro['block_crawlers'] );
+$squarecandy_rules_drupal_tod_pro['block_crawlers']          = $squarecandy_rules_pro['block_crawlers'];
+$squarecandy_rules_drupal_tod_pro['block_crawlers_extra']    = $squarecandy_rules_pro['block_crawlers_extra'];
+$squarecandy_rules_drupal_tod_pro['managed_challenge_cloud'] = $squarecandy_rules_pro['managed_challenge_cloud'];
+$squarecandy_rules_drupal_tod_pro['managed_challenge_tor']   = $squarecandy_rules_pro['managed_challenge_tor'];
+$squarecandy_rules_drupal_tod_pro['fake_chrome']             = $squarecandy_rules_pro['fake_chrome'];
+
+
+
 // depreciated... keeping for reference.
 $presswizards_rules = array(
 	array(
@@ -841,24 +869,28 @@ $presswizards_rules = array(
 );
 
 $rulesets = array(
-	'squarecandy_rules'            => array(
+	'squarecandy_rules'                => array(
 		'description' => 'Square Candy FREE Rules 2026-03',
 		'rules'       => $squarecandy_rules_free,
 	),
-	'squarecandy_rules_ecommerce'  => array(
+	'squarecandy_rules_ecommerce'      => array(
 		'description' => 'Square Candy FREE Ecommerce Rules 2026-03',
 		'rules'       => $squarecandy_rules_free_ecommmerce,
 	),
-	'squarecandy_rules_pro'        => array(
+	'squarecandy_rules_pro'            => array(
 		'description' => 'Square Candy PRO Rules 2026-03',
 		'rules'       => $squarecandy_rules_pro,
 	),
-	'squarecandy_rules_drupal'     => array(
+	'squarecandy_rules_drupal'         => array(
 		'description' => 'Square Candy Drupal Rules 2026-03',
 		'rules'       => $squarecandy_rules_drupal,
 	),
-	'squarecandy_rules_drupal_tod' => array(
+	'squarecandy_rules_drupal_tod'     => array(
 		'description' => 'Square Candy Drupal Rules TOD 2026-07-09',
 		'rules'       => $squarecandy_rules_drupal_tod,
+	),
+	'squarecandy_rules_drupal_tod_pro' => array(
+		'description' => 'Square Candy Drupal Rules TOD PRO 2026-12-11',
+		'rules'       => $squarecandy_rules_drupal_tod_pro,
 	),
 );
